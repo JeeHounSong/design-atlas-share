@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow,noarchive">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; img-src blob: data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<link rel="icon" href="data:,"><title>Design Atlas</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f8f7f1;color:#1b1c18;font:16px Arial,sans-serif}
+main{width:min(88%,800px);margin:auto;min-height:92svh;display:grid;grid-template-rows:auto 1fr auto;padding-top:6vh}
+header,footer{display:flex;align-items:center;justify-content:space-between;border-top:1px solid;padding:14px 0;font:bold 12px monospace;letter-spacing:.04em}
+section{align-self:center;padding:12vh 0}h1{font-size:clamp(38px,8vw,78px);letter-spacing:-.075em;line-height:1.08;margin:28px 0 18px;word-break:keep-all}
+p{word-break:keep-all;line-height:1.7;color:#53544c}b{background:#d3f451;padding:7px 10px;font:700 13px monospace}
+</style></head><body>
+<main><header>DESIGN ATLAS <span>REFERENCE LIBRARY</span></header>
+<section aria-live="polite"><b id="tag">LOCKED</b><h1>공유 링크로 열어 주세요</h1><p>받은 주소를 # 뒤의 문자까지 모두 복사해 브라우저 주소창에 붙여 넣으세요.</p></section>
+<footer>PRIVATE VIEWING <span>01 / 01</span></footer></main>
+<script>
+(async()=>{
+ const lock=()=>{document.querySelector('h1').textContent='공유 링크를 확인해 주세요';document.querySelector('#tag').textContent='LOCKED'}
+ const fail=()=>{lock();document.querySelector('p').textContent='자료를 불러오지 못했습니다. 연결을 확인한 후 받은 링크 전체를 다시 열어 주세요.'}
+ const match=/^#k=([A-Za-z0-9_-]{43})$/.exec(location.hash)
+ window.addEventListener('hashchange',()=>location.reload())
+ if(!match)return
+ const raw=Uint8Array.from(atob(match[1].replaceAll('-','+').replaceAll('_','/')+'='),c=>c.charCodeAt(0))
+ if((match[1].slice(-1).match(/[AEIMQUYcgkosw048]/))===null)return
+ document.querySelector('#tag').textContent='OPENING'
+ document.querySelector('h1').textContent='자료실을 여는 중'
+ document.querySelector('p').textContent='이 브라우저에서 자료를 복호화하고 있습니다.'
+ try{
+  const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt'])
+  raw.fill(0)
+  async function unpack(path){
+   const r=await fetch('./'+path,{mode:'same-origin',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',cache:path==='atlas.bin'?'no-cache':'default'})
+   if(!r.ok)throw Error()
+   const bytes=new Uint8Array(await r.arrayBuffer())
+   return crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12),additionalData:new TextEncoder().encode(path)},key,bytes.subarray(12))
+  }
+  const {html,files}=JSON.parse(new TextDecoder().decode(await unpack('atlas.bin')))
+  const doc=new DOMParser().parseFromString(html,'text/html')
+  const code=doc.querySelector('script')
+  if(!code||doc.scripts.length!==1||!doc.querySelector('main'))throw Error()
+  code.remove()
+  const cache=new Map()
+  window.atlasImage=async function(name){
+   const [file,type]=files[name]
+   if(!/^pack\/[a-f0-9]{64}\.bin$/.test(file))throw Error()
+   if(!cache.has(file))cache.set(file,unpack(file).then(buf=>URL.createObjectURL(new Blob([buf],{type}))).catch(err=>{cache.delete(file);throw err}))
+   return cache.get(file)
+  }
+  document.querySelector('style').replaceWith(...doc.querySelectorAll('style'))
+  document.body.replaceWith(doc.body)
+  const js=document.createElement('script')
+  js.textContent=code.textContent
+  document.body.append(js)
+ }catch{fail()}
+})()
+</script></body></html>
